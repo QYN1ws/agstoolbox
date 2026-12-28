@@ -2,6 +2,7 @@ from __future__ import annotations  # for python 3.8
 
 from datetime import datetime
 from operator import attrgetter
+import time
 
 import requests
 
@@ -118,11 +119,40 @@ def parse_releases(response_json) -> list[Release]:
     return releases
 
 
+class ReleaseFetchError(RuntimeError):
+    """Unable to retrieve the list of AGS Editor releases."""
+
+
 def list_releases() -> list[Release]:
-    response = requests.get(
-        "https://api.github.com/repos/adventuregamestudio/ags/releases?per_page=100")
-    response_json = response.json()
-    return parse_releases(response_json)
+    url = "https://api.github.com/repos/adventuregamestudio/ags/releases?per_page=100"
+    for attempt in range(3):
+        try:
+            response = requests.get(url, timeout=10)
+            response.raise_for_status()
+        except requests.exceptions.RequestException as exc:
+            if isinstance(exc, requests.exceptions.HTTPError) and exc.response is not None:
+                status = exc.response.status_code
+                detail = f"HTTP {status}"
+                retryable = status in (500, 502, 503, 504)
+            else:
+                detail = type(exc).__name__
+                retryable = isinstance(exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError))
+                retryable = retryable and not isinstance(exc, requests.exceptions.SSLError)
+            if not retryable or attempt == 2:
+                raise ReleaseFetchError(
+                    f"Could not fetch AGS Editor releases from GitHub ({detail}). Please try again later."
+                ) from exc
+            time.sleep(attempt + 1)
+        else:
+            try:
+                response_json = response.json()
+                if not isinstance(response_json, list):
+                    raise ValueError("Expected a list of releases")
+                return parse_releases(response_json)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise ReleaseFetchError(
+                    "Could not fetch AGS Editor releases from GitHub (unexpected release data). Please try again later."
+                ) from exc
 
 
 def get_latest_release_family(releases: list[Release], family: str) -> Release | None:
