@@ -8,7 +8,7 @@ from agstoolbox.core.gh.install_release import install_release_from_cache
 from agstoolbox.core.gh.release import Release
 from agstoolbox.core.settings.settings import Settings
 from agstoolbox.core.ags.get_game_projects import list_game_projects_in_dir_list
-from agstoolbox.core.gh.list_releases import list_releases
+from agstoolbox.core.gh.list_releases import ReleaseFetchError, list_releases
 
 
 class ProjUpdateThread(QThread):
@@ -46,6 +46,7 @@ class ToolsUpdateThreadDownloads(QThread):
     update_started = Signal()
     update_ended = Signal()
     update_canceled = Signal()
+    update_failed = Signal(str)
     tools_list = None
 
     def __init__(self):
@@ -54,16 +55,21 @@ class ToolsUpdateThreadDownloads(QThread):
     def run(self) -> None:
         self.update_started.emit()
 
-        tools = list_releases()
-        self.tools_list = tools
+        try:
+            self.tools_list = list_releases()
+        except ReleaseFetchError as exc:
+            self.update_failed.emit(str(exc))
+            return
         self.update_ended.emit()
 
     def stop(self):
         self.update_canceled.emit()
 
 
-def do_update_tools_downloads(update_ended=None, update_canceled=None, thread_finished=None):
+def do_update_tools_downloads(update_ended=None, update_canceled=None, thread_finished=None, update_failed=None):
     thread = ToolsUpdateThreadDownloads()
+    if update_failed is not None:
+        thread.update_failed.connect(update_failed)
     if update_ended is not None:
         thread.update_ended.connect(update_ended)
     if update_canceled is not None:
