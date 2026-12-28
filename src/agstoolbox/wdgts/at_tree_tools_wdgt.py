@@ -74,10 +74,12 @@ class ToolsTree(QTreeWidget):
 
         self.tool_update_downloads_task = do_update_tools_downloads(
             update_ended=self.tools_update_downloads,
+            update_failed=self.tools_update_downloads_failed,
             thread_finished=self.tools_update_downloads_ended
         )
 
     def tools_update_downloads(self):
+        self.set_download_status()
         self.header_download.clear()
         tools = self.tool_update_downloads_task.tools_list
 
@@ -86,6 +88,21 @@ class ToolsTree(QTreeWidget):
                 itm = TreeItemTool_Download(self.header_download, t)
                 self.header_download.addChild(itm)
                 itm.updateInTree()
+
+    def tools_update_downloads_failed(self, message: str):
+        # Keep any previously downloaded list, and let the user refresh again.
+        self.set_download_status(message)
+
+    def set_download_status(self, message: str = ""):
+        title = self.header_download.name
+        if message:
+            title += " (GitHub error; refresh to retry)"
+        self.header_download.setWhatsThis(0, title)
+        self.header_download.setToolTip(0, message)
+        if self.header_download.isExpanded():
+            self.itemIsExpanded(self.header_download)
+        else:
+            self.itemIsCollapsed(self.header_download)
 
     def tools_update_downloads_ended(self):
         self.tool_update_downloads_task = None
