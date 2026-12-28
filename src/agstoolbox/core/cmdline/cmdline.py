@@ -4,6 +4,7 @@ from operator import attrgetter
 from pathlib import Path
 from sys import exit
 import argparse
+import sys
 from typing import Callable
 
 import shtab  # for completion magic
@@ -26,7 +27,7 @@ from agstoolbox.core.ags.package_compiled import package_compiled_game
 from agstoolbox.core.cmdline.cmdline_download import cmdline_download_release_to_cache
 from agstoolbox.core.gh.agstoolbox_update import is_latest_agstoolbox_release
 from agstoolbox.core.gh.install_release import is_install_dir_busy, install_release_from_cache
-from agstoolbox.core.gh.list_releases import list_releases, get_latest_release_family, \
+from agstoolbox.core.gh.list_releases import ReleaseFetchError, list_releases, get_latest_release_family, \
     get_release_version, get_latest_release_series
 from agstoolbox.core.gh.release import Release
 from agstoolbox.core.settings.settings import Settings, ConstSettings
@@ -581,7 +582,11 @@ def cmdline(show_help_when_empty: bool, program_name: str):
 
     args = parser.parse_args()
     if 'func' in args.__dict__:
-        args.func(args)
+        try:
+            args.func(args)
+        except ReleaseFetchError as exc:
+            print(f'ERROR: {exc}', file=sys.stderr)
+            exit(1)
 
     if args.version:
         print(__title__ + "  v " + __version__)
